@@ -1,0 +1,1808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ventilator Phase Variable Simulation</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load jsPDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- Load Inter font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6; /* bg-gray-100 */
+        }
+        
+        .font-mono {
+            font-family: 'Roboto Mono', monospace;
+        }
+
+        /* Custom styles for sliders */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 8px;
+            background: #cbd5e1; /* bg-slate-300 */
+            border-radius: 4px;
+            outline: none;
+            transition: background 0.2s;
+        }
+        input[type="range"]:hover {
+            background: #94a3b8; /* bg-slate-400 */
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            background: #3b82f6; /* bg-blue-600 */
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid #ffffff;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        input[type="range"]::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            background: #3b82f6; /* bg-blue-600 */
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid #ffffff;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        
+        /* Custom styles for radio buttons */
+        .mode-radio:checked {
+            background-color: #3b82f6;
+            border-color: #3b82f6;
+        }
+        .mode-radio:checked + label {
+            color: #3b82f6;
+            font-weight: 600;
+        }
+        .trigger-radio:checked + label {
+            border-color: #3b82f6;
+            color: #3b82f6;
+            background-color: #eff6ff; /* bg-blue-50 */
+        }
+
+
+        /* Highlight style for focused controls (used for scenario guidance) */
+        .highlight-control {
+            background-color: #eff6ff; /* bg-blue-50 */
+            border: 2px solid #3b82f6; /* border-blue-600 */
+            border-radius: 8px;
+            padding: 8px;
+            margin: -8px; /* Offset padding to align */
+            transition: all 0.3s ease;
+            box-shadow: 0 0 10px rgba(59, 130, 246, 0.3);
+        }
+
+        .control-group {
+            transition: all 0.3s ease;
+            padding: 8px;
+            margin: -8px;
+        }
+
+        /* Canvas container */
+        .canvas-container {
+            position: relative;
+            background-color: #0f172a; /* bg-slate-900 */
+            padding: 16px;
+            padding-left: 48px; /* Space for Y-axis labels */
+            border-radius: 0 0 8px 8px; /* Rounded only at the bottom */
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1) inset;
+        }
+        
+        /* Y-axis labels */
+        .y-axis-label {
+            position: absolute;
+            left: 8px;
+            font-family: 'Roboto Mono', monospace;
+            font-size: 10px;
+            color: #94a3b8; /* bg-slate-400 */
+            transform: translateY(-50%);
+        }
+
+        /* Patient Trigger Notification */
+        #triggerIndicator {
+            position: absolute;
+            top: 24px;
+            right: 24px;
+            padding: 8px 12px;
+            background-color: #10b981; /* bg-emerald-500 */
+            color: white;
+            font-weight: 600;
+            border-radius: 6px;
+            opacity: 0;
+            transition: all 0.5s ease-out;
+            transform: scale(0.7);
+            z-index: 10;
+        }
+        #triggerIndicator.show {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        .reorder-button {
+            transition: all 0.1s ease-in-out;
+            cursor: pointer;
+        }
+        .reorder-button:hover {
+            color: #3b82f6; /* blue-500 */
+            transform: scale(1.1);
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 p-4 lg:p-8">
+
+    <div class="w-full max-w-8xl mx-auto bg-white rounded-2xl shadow-xl p-6 md:p-8">
+        <h1 class="text-3xl font-bold text-center text-blue-600 mb-6">Ventilator Phase Variable Simulation</h1>
+
+        <div class="flex flex-col gap-6">
+            
+            <!-- 1. TOP ROW: INTEGRATED VISUALIZATION AREA (GRAPHS + CALCULATEDS) -->
+            <!-- Adjusted for responsiveness: lg:flex-row makes it side-by-side on large screens, defaults to stacking -->
+            <div class="w-full flex flex-col lg:flex-row gap-6">
+
+                <!-- 1A. GRAPHS COLUMN (approx 75% width on lg screens) -->
+                <div id="graphVisualizationArea" class="lg:w-3/4 w-full space-y-3 relative">
+                    <!-- Global Info / Buttons -->
+                    <div class="flex justify-between items-center z-20 absolute w-full px-2 pt-2">
+                         <div id="triggerIndicator" class="text-sm">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 inline-block mr-1" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
+                            </svg>
+                            <span id="triggerIndicatorText">Patient Trigger</span>
+                        </div>
+                        <button id="downloadPdfBtn" class="inline-flex items-center px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg shadow-md transition-all active:scale-95">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-2" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" />
+                            </svg>
+                            Guide
+                        </button>
+                    </div>
+
+                    <!-- Graph Containers -->
+                    <div id="graphContainerWrapper" class="space-y-3 pt-12">
+                        
+                        <!-- Pressure Canvas Container -->
+                        <div class="graph-container" data-id="p" id="pGraphWrapper">
+                            <div class="flex justify-between items-center bg-slate-800 text-emerald-300 p-2 rounded-t-lg">
+                                <h3 class="text-lg font-semibold" id="pTitle">Pressure vs. Time</h3>
+                                <div class="flex space-x-2 text-white">
+                                    <button onclick="moveGraph('p', 'up')" class="reorder-button">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" /></svg>
+                                    </button>
+                                    <button onclick="moveGraph('p', 'down')" class="reorder-button">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="canvas-container rounded-t-none">
+                                <div id="pLabels" class="absolute top-0 left-0 h-full w-12 pt-4 pr-2">
+                                    <div class="y-axis-label" style="top: 10%;">40</div>
+                                    <div class="y-axis-label" style="top: 50%;">20</div>
+                                    <div class="y-axis-label" style="top: 90%;">0</div>
+                                </div>
+                                <canvas id="pressureCanvas" class="w-full" height="200"></canvas>
+                            </div>
+                        </div>
+
+                        <!-- Flow Canvas Container -->
+                        <div class="graph-container" data-id="f" id="fGraphWrapper">
+                            <div class="flex justify-between items-center bg-slate-800 text-blue-300 p-2 rounded-t-lg">
+                                <h3 class="text-lg font-semibold" id="fTitle">Flow vs. Time</h3>
+                                <div class="flex space-x-2 text-white">
+                                    <button onclick="moveGraph('f', 'up')" class="reorder-button">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" /></svg>
+                                    </button>
+                                    <button onclick="moveGraph('f', 'down')" class="reorder-button">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="canvas-container rounded-t-none">
+                                <div id="fLabels" class="absolute top-0 left-0 h-full w-12 pt-4 pr-2">
+                                    <div class="y-axis-label" style="top: 10%;">100</div>
+                                    <div class="y-axis-label" style="top: 50%;">0</div>
+                                    <div class="y-axis-label" style="top: 90%;">-100</div>
+                                </div>
+                                <canvas id="flowCanvas" class="w-full" height="200"></canvas>
+                            </div>
+                        </div>
+
+                        <!-- Volume Canvas Container -->
+                        <div class="graph-container" data-id="v" id="vGraphWrapper">
+                            <div class="flex justify-between items-center bg-slate-800 text-amber-300 p-2 rounded-t-lg">
+                                <h3 class="text-lg font-semibold" id="vTitle">Volume vs. Time</h3>
+                                <div class="flex space-x-2 text-white">
+                                    <button onclick="moveGraph('v', 'up')" class="reorder-button">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" /></svg>
+                                    </button>
+                                    <button onclick="moveGraph('v', 'down')" class="reorder-button">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="canvas-container rounded-t-none">
+                                <div id="vLabels" class="absolute top-0 left-0 h-full w-12 pt-4 pr-2">
+                                    <div class="y-axis-label" style="top: 10%;">800</div>
+                                    <div class="y-axis-label" style="top: 50%;">400</div>
+                                    <div class="y-axis-label" style="top: 90%;">0</div>
+                                </div>
+                                <canvas id="volumeCanvas" class="w-full" height="200"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Resize Handle -->
+                    <div id="resizeHandle" class="cursor-ns-resize h-4 w-full bg-gray-300 hover:bg-blue-500 transition-colors rounded-b-lg shadow-lg flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 text-gray-700 hover:text-white transition-colors" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v12a1 1 0 11-2 0V4a1 1 0 011-1z" clip-rule="evenodd" />
+                            <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v12a1 1 0 11-2 0V4a1 1 0 011-1z" clip-rule="evenodd" transform="rotate(90 10 10)" />
+                        </svg>
+                    </div>
+                </div>
+
+                <!-- 1B. INFO PANEL COLUMN (approx 25% width on lg screens, full width stack below on smaller screens) -->
+                <div id="infoSidePanel" class="lg:w-1/4 w-full space-y-6">
+                    
+                    <!-- Calculated Parameters -->
+                    <div class="bg-gray-50 border border-gray-200 p-6 rounded-lg shadow-sm">
+                        <h3 class="text-xl font-bold mb-4">Calculated Parameters</h3>
+                        <ul class="space-y-3">
+                            <li class="flex justify-between items-baseline">
+                                <span class="text-gray-600">I:E Ratio:</span>
+                                <span id="ieRatio" class="font-mono font-bold text-lg text-gray-800">1:--</span>
+                            </li>
+                            <li class="flex justify-between items-baseline">
+                                <span class="text-gray-600">Inspiratory Time (Ti):</span>
+                                <span id="tiDisplay" class="font-mono font-bold text-lg text-gray-800">-- s</span>
+                            </li>
+                            <li class="flex justify-between items-baseline">
+                                <span class="text-gray-600">Expiratory Time (Te):</span>
+                                <span id="teDisplay" class="font-mono font-bold text-lg text-gray-800">-- s</span>
+                            </li>
+                            <li class="flex justify-between items-baseline">
+                                <span class="text-gray-600">Peak Pressure (PIP):</span>
+                                <span id="pipDisplay" class="font-mono font-bold text-lg text-gray-800">-- cmH2O</span>
+                            </li>
+                            <li class="flex justify-between items-baseline">
+                                <span class="text-gray-600">Tidal Volume (Vt):</span>
+                                <span id="vtDisplay" class="font-mono font-bold text-lg text-gray-800">-- mL</span>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <!-- Phase Variables Explanation -->
+                    <div class="bg-blue-50 border-l-4 border-blue-500 text-blue-800 p-6 rounded-lg shadow-sm">
+                        <h3 class="text-xl font-bold mb-4">Phase Variables</h3>
+                        <!-- Full Simulation View -->
+                        <ul class="space-y-3" id="phaseVarList">
+                            <li><strong class="min-w-[80px] inline-block">Trigger:</strong> <span id="triggerInfo" class="font-medium">Time</span></li>
+                            <li><strong class="min-w-[80px] inline-block">Limit:</strong> <span id="limitInfo" class="font-medium">Flow</span></li>
+                            <li><strong class="min-w-[80px] inline-block">Cycle:</strong> <span id="cycleInfo" class="font-medium">Volume</span></li>
+                            <li><strong class="min-w-[80px] inline-block">Baseline:</strong> <span id="baselineInfo" class="font-medium">5 cmH2O</span></li>
+                        </ul>
+                        <!-- Focused View -->
+                        <div id="phaseVarDetail" class="hidden space-y-2">
+                            <h4 id="phaseDetailTitle" class="text-lg font-semibold"></h4>
+                            <p id="phaseDetailDescription"></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- --- --- --- --- --- --- -->
+            <!-- 2. BOTTOM ROW: CONTROLS PANEL (Full Width) -->
+            <!-- --- --- --- --- --- --- -->
+
+            <div class="w-full bg-gray-50 rounded-lg p-6 space-y-6 border border-gray-200 shadow-xl">
+                <h2 class="text-2xl font-bold text-gray-700">Ventilator Settings and Learning Controls</h2>
+                
+                <!-- Responsive Grid: stacks on small, 2 columns on medium, 3 columns on large -->
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+
+                    <!-- COLUMN 1: Learning & Mode & Scenarios -->
+                    <div class="space-y-6">
+                        <!-- Scenario Selector -->
+                        <div id="scenarioSelection">
+                            <h3 class="text-lg font-semibold mb-3 text-gray-700">1. Load Scenario Challenge</h3>
+                            <select id="scenarioSelect" class="w-full p-2 border border-gray-300 rounded-lg shadow-sm focus:ring-blue-500 focus:border-blue-500 transition-colors">
+                                <option value="None" selected>-- Full Simulation (Manual) --</option>
+                                <option value="Normal">Normal Lungs (Control Practice)</option>
+                                <option value="ARDS">Acute Respiratory Distress Syndrome (ARDS)</option>
+                                <option value="Asthma">Severe Asthma / COPD Exacerbation</option>
+                                <option value="InEffTrigger">PHASE FOCUS: Ineffective Triggering</option>
+                                <option value="InvI:E">PHASE FOCUS: Inverse I:E Ratio (Air Trapping)</option>
+                            </select>
+                            <div id="scenarioDescription" class="mt-3 text-sm text-gray-600 p-2 border-l-4 border-yellow-500 bg-yellow-50 hidden">
+                                <strong>Challenge:</strong> 
+                            </div>
+                        </div>
+
+                        <!-- Learning Mode -->
+                        <div>
+                            <h3 class="text-lg font-semibold mb-3 text-gray-700">2. Select Learning Focus</h3>
+                            <div class="grid grid-cols-2 gap-3 text-sm">
+                                <div class="flex items-center">
+                                    <input type="radio" id="learnFull" name="learnMode" value="Full" class="mode-radio" checked>
+                                    <label for="learnFull" class="ml-2 cursor-pointer text-gray-600">Full Simulation</label>
+                                </div>
+                                <div class="flex items-center">
+                                    <input type="radio" id="learnTrigger" name="learnMode" value="Trigger" class="mode-radio">
+                                    <label for="learnTrigger" class="ml-2 cursor-pointer text-gray-600">Focus: Trigger</label>
+                                </div>
+                                <div class="flex items-center">
+                                    <input type="radio" id="learnLimit" name="learnMode" value="Limit" class="mode-radio">
+                                    <label for="learnLimit" class="ml-2 cursor-pointer text-gray-600">Focus: Limit</label>
+                                </div>
+                                <div class="flex items-center">
+                                    <input type="radio" id="learnCycle" name="learnMode" value="Cycle" class="mode-radio">
+                                    <label for="learnCycle" class="ml-2 cursor-pointer text-gray-600">Focus: Cycle</label>
+                                </div>
+                                <div class="flex items-center">
+                                    <input type="radio" id="learnBaseline" name="learnMode" value="Baseline" class="mode-radio">
+                                    <label for="learnBaseline" class="ml-2 cursor-pointer text-gray-600">Focus: Baseline</label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Mode Selection -->
+                        <div class="control-group" id="modeControl">
+                            <h3 class="text-lg font-semibold mb-3 text-gray-700">3. Select Mode</h3>
+                            <div class="flex flex-col space-y-2 sm:flex-row sm:space-y-0 sm:space-x-4">
+                                <div class="flex items-center">
+                                    <input type="radio" id="modeVC" name="mode" value="VC" class="mode-radio" checked>
+                                    <label for="modeVC" class="ml-2 cursor-pointer text-gray-600">Volume Control (VC)</label>
+                                </div>
+                                <div class="flex items-center">
+                                    <input type="radio" id="modePC" name="mode" value="PC" class="mode-radio">
+                                    <label for="modePC" class="ml-2 cursor-pointer text-gray-600">Pressure Control (PC)</label>
+                                </div>
+                                <div class="flex items-center">
+                                    <input type="radio" id="modePS" name="mode" value="PS" class="mode-radio">
+                                    <label for="modePS" class="ml-2 cursor-pointer text-gray-600">Pressure Support (PS)</label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- COLUMN 2: Patient Parameters & Core Settings -->
+                    <div class="space-y-6">
+                        <!-- Patient Parameters -->
+                        <div>
+                            <h3 class="text-lg font-semibold mb-3 text-gray-700">4. Patient Parameters (Lungs)</h3>
+                            <div class="space-y-4">
+                                <div class="control-group" id="complianceControl">
+                                    <label for="compliance" class="block text-sm font-medium">Compliance (mL/cmH2O)</label>
+                                    <div class="flex items-center space-x-3">
+                                        <input type="range" id="compliance" min="10" max="100" value="50" class="w-full">
+                                        <span id="complianceValue" class="font-mono w-12 text-right text-blue-600 font-semibold">50</span>
+                                    </div>
+                                </div>
+                                <div class="control-group" id="resistanceControl">
+                                    <label for="resistance" class="block text-sm font-medium">Resistance (cmH2O/L/s)</label>
+                                    <div class="flex items-center space-x-3">
+                                        <input type="range" id="resistance" min="5" max="20" value="10" class="w-full">
+                                        <span id="resistanceValue" class="font-mono w-12 text-right text-blue-600 font-semibold">10</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <h3 class="text-lg font-semibold mb-3 text-gray-700">5. Ventilator Core Settings</h3>
+                        
+                        <!-- VC Settings -->
+                        <div id="vcSettings" class="space-y-4">
+                            <div class="control-group" id="vtControl">
+                                <label for="vt" class="block text-sm font-medium">Tidal Volume (mL)</label>
+                                <div class="flex items-center space-x-3">
+                                    <input type="range" id="vt" min="200" max="800" value="500" step="10" class="w-full">
+                                    <span id="vtValue" class="font-mono w-12 text-right text-blue-600 font-semibold">500</span>
+                                </div>
+                            </div>
+                            <div class="control-group" id="flowControl">
+                                <label for="flow" class="block text-sm font-medium">Inspiratory Flow (L/min)</label>
+                                <div class="flex items-center space-x-3">
+                                    <input type="range" id="flow" min="30" max="100" value="60" class="w-full">
+                                    <span id="flowValue" class="font-mono w-12 text-right text-blue-600 font-semibold">60</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- PC Settings -->
+                        <div id="pcSettings" class="space-y-4 hidden">
+                            <div class="control-group" id="pipControl">
+                                <label for="pip" class="block text-sm font-medium">Inspiratory Pressure (cmH2O)</label>
+                                <div class="flex items-center space-x-3">
+                                    <input type="range" id="pip" min="5" max="40" value="20" class="w-full">
+                                    <span id="pipValue" class="font-mono w-12 text-right text-blue-600 font-semibold">20</span>
+                                </div>
+                            </div>
+                            <div class="control-group" id="tiControl">
+                                <label for="ti" class="block text-sm font-medium">Inspiratory Time (s)</label>
+                                <div class="flex items-center space-x-3">
+                                    <input type="range" id="ti" min="0.5" max="2.0" value="1.0" step="0.1" class="w-full">
+                                    <span id="tiValue" class="font-mono w-12 text-right text-blue-600 font-semibold">1.0</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- PS Settings (NEW) -->
+                        <div id="psSettings" class="space-y-4 hidden">
+                            <div class="control-group" id="psLevelControl">
+                                <label for="psLevel" class="block text-sm font-medium">Pressure Support (cmH2O)</label>
+                                <div class="flex items-center space-x-3">
+                                    <input type="range" id="psLevel" min="5" max="40" value="15" class="w-full">
+                                    <span id="psLevelValue" class="font-mono w-12 text-right text-blue-600 font-semibold">15</span>
+                                </div>
+                            </div>
+                            <div class="control-group" id="flowCycleControl">
+                                <label for="flowCycle" class="block text-sm font-medium">Flow Cycle (% of Peak Flow)</label>
+                                <div class="flex items-center space-x-3">
+                                    <input type="range" id="flowCycle" min="10" max="50" value="25" step="5" class="w-full">
+                                    <span id="flowCycleValue" class="font-mono w-12 text-right text-blue-600 font-semibold">25%</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- COLUMN 3: Common & Trigger Settings -->
+                    <div class="space-y-6">
+                        <h3 class="text-lg font-semibold mb-3 text-gray-700">6. Common Settings</h3>
+                        <div class="space-y-4">
+                            <div class="control-group" id="rrControl">
+                                <label for="rr" class="block text-sm font-medium" id="rrLabel">Respiratory Rate (bpm)</label>
+                                <div class="flex items-center space-x-3">
+                                    <input type="range" id="rr" min="8" max="30" value="12" class="w-full">
+                                    <span id="rrValue" class="font-mono w-12 text-right text-blue-600 font-semibold">12</span>
+                                </div>
+                            </div>
+
+                            <div class="control-group" id="ieRatioControl">
+                                <label for="ieRatioSlider" class="block text-sm font-medium">I:E Ratio</label>
+                                <div class="flex items-center space-x-3">
+                                    <input type="range" id="ieRatioSlider" min="0.5" max="10" value="3.0" step="0.1" class="w-full">
+                                    <span id="ieRatioValue" class="font-mono w-12 text-right text-blue-600 font-semibold">1:3.0</span>
+                                </div>
+                            </div>
+
+                            <div class="control-group" id="peepControl">
+                                <label for="peep" class="block text-sm font-medium">PEEP (cmH2O)</label>
+                                <div class="flex items-center space-x-3">
+                                    <input type="range" id="peep" min="0" max="20" value="5" class="w-full">
+                                    <span id="peepValue" class="font-mono w-12 text-right text-blue-600 font-semibold">5</span>
+                                </div>
+                            </div>
+                            <div class="control-group" id="highPressureLimitControl">
+                                <label for="highPressureLimit" class="block text-sm font-medium">High Pressure Limit (cmH2O)</label>
+                                <div class="flex items-center space-x-3">
+                                    <input type="range" id="highPressureLimit" min="20" max="60" value="40" class="w-full">
+                                    <span id="highPressureLimitValue" class="font-mono w-12 text-right text-blue-600 font-semibold">40</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="patientTriggerSettings" class="space-y-4 pt-4 border-t border-gray-300">
+                            <h3 class="text-lg font-semibold mb-3 text-gray-700">7. Patient Trigger Settings</h3>
+                            <div class="control-group" id="triggerTypeControl">
+                                <label class="block text-sm font-medium mb-2">Trigger Type</label>
+                                <div class="grid grid-cols-1 gap-2">
+                                    <!-- Time Trigger -->
+                                    <div class="relative">
+                                        <input type="radio" id="triggerTime" name="triggerType" value="Time" class="hidden trigger-radio" checked>
+                                        <label for="triggerTime" class="block p-3 border border-gray-300 rounded-lg cursor-pointer text-sm font-medium text-gray-700">Time (Control)</label>
+                                    </div>
+                                    <!-- Pressure Trigger -->
+                                    <div class="relative">
+                                        <input type="radio" id="triggerPressure" name="triggerType" value="Pressure" class="hidden trigger-radio">
+                                        <label for="triggerPressure" class="block p-3 border border-gray-300 rounded-lg cursor-pointer text-sm font-medium text-gray-700">Pressure Trigger</label>
+                                    </div>
+                                    <!-- Flow Trigger -->
+                                    <div class="relative">
+                                        <input type="radio" id="triggerFlow" name="triggerType" value="Flow" class="hidden trigger-radio">
+                                        <label for="triggerFlow" class="block p-3 border border-gray-300 rounded-lg cursor-pointer text-sm font-medium text-gray-700">Flow Trigger</label>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Auto Effort Toggle -->
+                            <div class="control-group hidden" id="autoEffortControl">
+                                <label class="block text-sm font-medium mb-2">Auto Patient Effort</label>
+                                <div class="flex items-center justify-between bg-white p-3 rounded-lg border border-gray-300">
+                                    <span class="text-gray-700">Enable auto efforts</span>
+                                    <label for="autoEffortToggle" class="relative inline-flex items-center cursor-pointer">
+                                        <input type="checkbox" id="autoEffortToggle" class="sr-only peer">
+                                        <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                                    </label>
+                                </div>
+                            </div>
+                            
+                            <!-- Patient Effort Rate -->
+                            <div class="control-group hidden" id="patientEffortRateControl">
+                                <label for="patientEffortRate" class="block text-sm font-medium">Patient Effort Rate (bpm)</label>
+                                <div class="flex items-center space-x-3">
+                                    <input type="range" id="patientEffortRate" min="1" max="35" value="15" class="w-full">
+                                    <span id="patientEffortRateValue" class="font-mono w-12 text-right text-blue-600 font-semibold">15</span>
+                                </div>
+                            </div>
+
+                            <!-- Sensitivity Controls -->
+                            <div class="control-group hidden" id="pressureSensitivityControl">
+                                <label for="pressureSensitivity" class="block text-sm font-medium">Pressure Sensitivity (cmH2O)</label>
+                                <div class="flex items-center space-x-3">
+                                    <input type="range" id="pressureSensitivity" min="0.5" max="5.0" value="2.0" step="0.5" class="w-full">
+                                    <span id="pressureSensitivityValue" class="font-mono w-12 text-right text-blue-600 font-semibold">-2.0</span>
+                                </div>
+                            </div>
+                            <div class="control-group hidden" id="flowSensitivityControl">
+                                <label for="flowSensitivity" class="block text-sm font-medium">Flow Sensitivity (L/min)</label>
+                                <div class="flex items-center space-x-3">
+                                    <input type="range" id="flowSensitivity" min="1.0" max="5.0" value="2.0" step="0.5" class="w-full">
+                                    <span id="flowSensitivityValue" class="font-mono w-12 text-right text-blue-600 font-semibold">2.0</span>
+                                </div>
+                            </div>
+                            
+                            <button id="patientEffortBtn" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg hidden transition-all active:bg-blue-700 active:scale-95">
+                                Simulate Patient Effort
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // DOM Elements
+        const $ = (id) => document.getElementById(id);
+        
+        // Learning Mode
+        const learningRadios = document.getElementsByName('learnMode');
+        
+        // Mode
+        const modeVC = $('modeVC');
+        const modePC = $('modePC');
+        const modePS = $('modePS'); // New
+        const vcSettings = $('vcSettings');
+        const pcSettings = $('pcSettings');
+        const psSettings = $('psSettings'); // New
+        const downloadPdfBtn = $('downloadPdfBtn');
+        
+        // Sliders & Values
+        const sliders = {
+            compliance: { input: $('compliance'), output: $('complianceValue') },
+            resistance: { input: $('resistance'), output: $('resistanceValue') },
+            vt: { input: $('vt'), output: $('vtValue') },
+            flow: { input: $('flow'), output: $('flowValue') },
+            pip: { input: $('pip'), output: $('pipValue') },
+            ti_pc: { input: $('ti'), output: $('tiValue') },
+            psLevel: { input: $('psLevel'), output: $('psLevelValue') }, // New
+            flowCycle: { input: $('flowCycle'), output: $('flowCycleValue') }, // New
+            rr: { input: $('rr'), output: $('rrValue') },
+            ieRatio: { input: $('ieRatioSlider'), output: $('ieRatioValue') },
+            peep: { input: $('peep'), output: $('peepValue') },
+            highPressureLimit: { input: $('highPressureLimit'), output: $('highPressureLimitValue') },
+            pressureSensitivity: { input: $('pressureSensitivity'), output: $('pressureSensitivityValue') },
+            flowSensitivity: { input: $('flowSensitivity'), output: $('flowSensitivityValue') },
+            patientEffortRate: { input: $('patientEffortRate'), output: $('patientEffortRateValue') },
+        };
+
+        // Control group wrappers
+        const controlGroups = {
+            mode: $('modeControl'),
+            compliance: $('complianceControl'),
+            resistance: $('resistanceControl'),
+            vt: $('vtControl'),
+            flow: $('flowControl'),
+            pip: $('pipControl'),
+            ti: $('tiControl'),
+            psLevel: $('psLevelControl'), // New
+            flowCycle: $('flowCycleControl'), // New
+            rr: $('rrControl'),
+            ieRatio: $('ieRatioControl'),
+            peep: $('peepControl'),
+            highPressureLimit: $('highPressureLimitControl'),
+            triggerType: $('triggerTypeControl'),
+            pressureSensitivity: $('pressureSensitivityControl'),
+            flowSensitivity: $('flowSensitivityControl'),
+            autoEffort: $('autoEffortControl'),
+            patientEffortRate: $('patientEffortRateControl'),
+        };
+        
+        // Info Displays and Scenario Elements
+        const scenarioSelect = $('scenarioSelect');
+        const scenarioDescription = $('scenarioDescription');
+        const triggerInfo = $('triggerInfo');
+        const limitInfo = $('limitInfo');
+        const cycleInfo = $('cycleInfo');
+        const baselineInfo = $('baselineInfo');
+        const ieRatio = $('ieRatio');
+        const tiDisplay = $('tiDisplay');
+        const teDisplay = $('teDisplay');
+        const pipDisplay = $('pipDisplay');
+        const vtDisplay = $('vtDisplay');
+        const phaseVarList = $('phaseVarList');
+        const phaseVarDetail = $('phaseVarDetail');
+        const phaseDetailTitle = $('phaseDetailTitle');
+        const phaseDetailDescription = $('phaseDetailDescription');
+        const rrLabel = $('rrLabel');
+        
+        // Patient Trigger controls
+        const patientTriggerSettings = $('patientTriggerSettings');
+        const triggerRadios = document.getElementsByName('triggerType');
+        const patientEffortBtn = $('patientEffortBtn');
+        const pressureSensitivityControl = $('pressureSensitivityControl');
+        const flowSensitivityControl = $('flowSensitivityControl');
+        const autoEffortToggle = $('autoEffortToggle');
+        const patientEffortRateControl = $('patientEffortRateControl');
+        const triggerIndicator = $('triggerIndicator');
+        const triggerIndicatorText = $('triggerIndicatorText');
+        let triggerTimeout;
+
+        // Canvases
+        const pressureCanvas = $('pressureCanvas');
+        const flowCanvas = $('flowCanvas');
+        const volumeCanvas = $('volumeCanvas');
+        const pCtx = pressureCanvas.getContext('2d');
+        const fCtx = flowCanvas.getContext('2d');
+        const vCtx = volumeCanvas.getContext('2d');
+        const canvases = [pressureCanvas, flowCanvas, volumeCanvas];
+        const contexts = [pCtx, fCtx, vCtx];
+        const graphContainerWrapper = $('graphContainerWrapper');
+        
+        // Graph Wrappers for reordering
+        const graphWrappers = [$('pGraphWrapper'), $('fGraphWrapper'), $('vGraphWrapper')];
+
+
+        // Resize Handle
+        const resizeHandle = $('resizeHandle');
+        let currentCanvasHeight = 200; // Initial height set to 200px
+        const MIN_HEIGHT = 100;
+        const MAX_HEIGHT = 800;
+
+
+        // --- Simulation State ---
+        let state = {
+            // Static settings
+            mode: 'VC',
+            learningMode: 'Full',
+            compliance: 50,
+            resistance: 10,
+            vt: 500,
+            flow: 60,
+            pip: 20,
+            ti_pc: 1.0,
+            psLevel: 15, // New
+            flowCycle: 25, // New (percentage)
+            rr: 12,
+            peep: 5,
+            highPressureLimit: 40,
+            ieRatio: 3.0,
+            triggerType: 'Time',
+            pressureSensitivity: 2.0,
+            flowSensitivity: 2.0,
+            autoEffort: false,
+            patientEffortRate: 15,
+            
+            // Dynamic state
+            lastTime: performance.now(),
+            timeInCycle: 0.0,
+            timeInPatientCycle: 0.0,
+            controlPriority: 'Flow_Ti',
+            phase: 'Exhalation', // 'Inhalation', 'Exhalation', 'Triggering'
+            timeInPhase: 0.0, 
+            currentVolume: 0,
+            currentPressure: 5.0, // Start at PEEP
+            currentFlow: 0,
+            patientEffortPending: false,
+            
+            // Measured parameters
+            lastTi: 0,
+            lastTe: 0,
+            lastPip: 5,
+            lastVt: 0,
+            peakInspiratoryFlow: 0, // Track peak flow for PS cycling
+            
+            // Waveform data
+            pressureData: [],
+            flowData: [],
+            volumeData: [],
+            canvasWidth: 300 // default, will be set
+        };
+
+        // --- Y-Axis Scale Info ---
+        const scales = {
+            pressure: { min: -10, max: 50, color: '#34d399' }, // Emerald 400
+            flow: { min: -100, max: 100, color: '#60a5fa' }, // Blue 400
+            volume: { min: 0, max: 800, color: '#f59e0b' } // Amber 500
+        };
+        
+        // Utility to map range
+        const mapRange = (value, inMin, inMax, outMin, outMax) => {
+            return (value - inMin) * (outMax - outMin) / (inMax - inMin) + outMin;
+        };
+        
+        // Setup canvases - Now handles dynamic height
+        function setupCanvases(height = currentCanvasHeight) {
+            currentCanvasHeight = height;
+            canvases.forEach(canvas => {
+                const dpr = window.devicePixelRatio || 1;
+                const rect = canvas.getBoundingClientRect();
+                canvas.width = rect.width * dpr;
+                // Use the dynamically set height
+                canvas.height = currentCanvasHeight * dpr; 
+                const ctx = canvas.getContext('2d');
+                ctx.scale(dpr, dpr);
+                canvas.style.width = `${rect.width}px`;
+                canvas.style.height = `${currentCanvasHeight}px`; // Set display height
+            });
+            state.canvasWidth = pressureCanvas.clientWidth;
+            
+            // Reset and refill waveform data arrays to prevent visual glitches on resize
+            const p_init = mapRange(state.peep, scales.pressure.min, scales.pressure.max, 0, 1);
+            state.pressureData = new Array(state.canvasWidth).fill(p_init);
+            state.flowData = new Array(state.canvasWidth).fill(0.5);
+            state.volumeData = new Array(state.canvasWidth).fill(0);
+        }
+        
+        // --- Graph Reordering Logic ---
+        function moveGraph(id, direction) {
+            const wrapper = $(`${id}GraphWrapper`);
+            if (!wrapper) return;
+
+            const children = Array.from(graphContainerWrapper.children).filter(child => child.classList.contains('graph-container'));
+            const index = children.indexOf(wrapper);
+
+            let targetIndex = index;
+            if (direction === 'up' && index > 0) {
+                targetIndex = index - 1;
+            } else if (direction === 'down' && index < children.length - 1) {
+                targetIndex = index + 1;
+            } else {
+                return; // Cannot move further
+            }
+
+            // Swap positions in the DOM
+            if (direction === 'up') {
+                graphContainerWrapper.insertBefore(wrapper, children[targetIndex]);
+            } else {
+                // Insert after the target element
+                graphContainerWrapper.insertBefore(wrapper, children[targetIndex].nextSibling);
+            }
+
+            // Re-render canvases after reordering to adjust dimensions
+            setupCanvases(currentCanvasHeight);
+        }
+        window.moveGraph = moveGraph; // Make it globally accessible for onclick
+
+        // --- Scenario Data ---
+        const SCENARIOS = {
+            'None': {
+                name: 'Full Simulation (Manual)',
+                description: 'Start from default settings. All controls are active. Use the Learning Focus modes below to guide your study.',
+                mode: 'VC',
+                params: { compliance: 50, resistance: 10, vt: 500, flow: 60, pip: 20, ti_pc: 1.0, psLevel: 15, flowCycle: 25, rr: 12, peep: 5, highPressureLimit: 40, ieRatio: 3.0 },
+                highlight: [],
+                trigger: 'Time',
+                autoEffort: false
+            },
+            'Normal': {
+                name: 'Normal Lungs (Control Practice)',
+                description: 'Standard, healthy lung mechanics. Practice switching modes (VC/PC) and observe how the primary **Limit** and **Cycle** variables change the waveform shapes.',
+                mode: 'VC',
+                params: { compliance: 70, resistance: 8, vt: 500, flow: 60, pip: 20, ti_pc: 1.0, psLevel: 15, flowCycle: 25, rr: 12, peep: 5, highPressureLimit: 40, ieRatio: 3.0 },
+                highlight: ['mode', 'vt', 'pip', 'flow', 'ti'],
+                trigger: 'Time',
+                autoEffort: false
+            },
+            'ARDS': {
+                name: 'Acute Respiratory Distress Syndrome (ARDS)',
+                description: 'Critically stiff, non-compliant lungs. **Goal: Decrease Tidal Volume (Vt) to protect the lungs** and manage **PIP** (Peak Inspiratory Pressure) and **Plateau Pressure** (implied peak pressure in PC).',
+                mode: 'VC',
+                params: { compliance: 25, resistance: 12, vt: 400, flow: 50, pip: 25, ti_pc: 1.0, psLevel: 15, flowCycle: 25, rr: 16, peep: 10, highPressureLimit: 35, ieRatio: 2.0 },
+                highlight: ['compliance', 'vt', 'pip', 'highPressureLimit', 'peep'],
+                trigger: 'Time',
+                autoEffort: false
+            },
+            'Asthma': {
+                name: 'Severe Asthma / COPD Exacerbation',
+                description: 'High airway resistance and risk of gas trapping (Auto-PEEP). **Goal: Increase Expiratory Time (Te)** by lowering the Respiratory Rate (**RR**) or lowering Ti (via increased **Flow** in VC or decreased Ti in PC).',
+                mode: 'VC',
+                params: { compliance: 50, resistance: 18, vt: 600, flow: 40, pip: 25, ti_pc: 1.5, psLevel: 15, flowCycle: 25, rr: 10, peep: 5, highPressureLimit: 50, ieRatio: 4.0 },
+                highlight: ['resistance', 'rr', 'flow', 'ieRatio'],
+                trigger: 'Time',
+                autoEffort: false
+            },
+            'InEffTrigger': {
+                name: 'PHASE FOCUS: Ineffective Triggering (Dyssynchrony)',
+                description: "The patient is trying to breathe, but the ventilator is **missing triggers** (dyssynchrony). Note the small pressure dip but no breath delivery. **Goal:** Switch to **Pressure Trigger** and decrease **Pressure Sensitivity**.",
+                mode: 'VC',
+                params: { compliance: 50, resistance: 10, vt: 500, flow: 60, pip: 20, ti_pc: 1.0, psLevel: 15, flowCycle: 25, rr: 10, peep: 5, highPressureLimit: 40, ieRatio: 3.0, pressureSensitivity: 5.0, patientEffortRate: 20 },
+                highlight: ['triggerType', 'pressureSensitivity', 'autoEffort', 'patientEffortRate'],
+                trigger: 'Pressure',
+                autoEffort: true
+            },
+            'InvI:E': {
+                name: 'PHASE FOCUS: Inverse I:E Ratio (Air Trapping)',
+                description: "The set parameters result in an **Inverse I:E Ratio** (e.g., 1:0.8), where Ti > Te. This causes incomplete exhalation and **Auto-PEEP** (Flow does not return to zero). **Goal:** Adjust **RR**, **Flow (in VC)** or **Ti (in PC)** to normalize the I:E ratio to 1:2 or 1:3.",
+                mode: 'VC',
+                params: { compliance: 50, resistance: 10, vt: 600, flow: 30, pip: 20, ti_pc: 2.0, psLevel: 15, flowCycle: 25, rr: 25, peep: 5, highPressureLimit: 40, ieRatio: 0.8 },
+                highlight: ['rr', 'flow', 'ti', 'ieRatio'],
+                trigger: 'Time',
+                autoEffort: false
+            }
+        };
+
+        // --- Load Scenario Function ---
+        function loadScenario(name) {
+            const scenario = SCENARIOS[name];
+
+            // 1. Reset highlights
+            Object.values(controlGroups).forEach(group => group.classList.remove('highlight-control'));
+
+            if (name === 'None') {
+                scenarioDescription.classList.add('hidden');
+            } else {
+                scenarioDescription.innerHTML = `<strong>Challenge:</strong> ${scenario.description}`;
+                scenarioDescription.classList.remove('hidden');
+
+                // 2. Apply parameters and highlights
+                const p = scenario.params;
+                
+                // Update State and Sliders for Patient/Core settings
+                state.compliance = p.compliance; sliders.compliance.input.value = p.compliance; 
+                state.resistance = p.resistance; sliders.resistance.input.value = p.resistance; 
+                state.vt = p.vt; sliders.vt.input.value = p.vt; 
+                state.flow = p.flow; sliders.flow.input.value = p.flow; 
+                state.pip = p.pip; sliders.pip.input.value = p.pip; 
+                state.ti_pc = p.ti_pc; sliders.ti_pc.input.value = p.ti_pc; 
+                state.psLevel = p.psLevel || 15; sliders.psLevel.input.value = state.psLevel; // New
+                state.flowCycle = p.flowCycle || 25; sliders.flowCycle.input.value = state.flowCycle; // New
+                state.rr = p.rr; sliders.rr.input.value = p.rr; 
+                state.peep = p.peep; sliders.peep.input.value = p.peep;
+                state.highPressureLimit = p.highPressureLimit; sliders.highPressureLimit.input.value = p.highPressureLimit;
+                state.ieRatio = p.ieRatio; sliders.ieRatio.input.value = p.ieRatio;
+
+                // Patient effort parameters
+                state.pressureSensitivity = p.pressureSensitivity || 2.0; sliders.pressureSensitivity.input.value = p.pressureSensitivity || 2.0;
+                state.flowSensitivity = p.flowSensitivity || 2.0; sliders.flowSensitivity.input.value = p.flowSensitivity || 2.0;
+                state.patientEffortRate = p.patientEffortRate || 15; sliders.patientEffortRate.input.value = p.patientEffortRate || 15;
+                state.autoEffort = scenario.autoEffort || false; autoEffortToggle.checked = scenario.autoEffort || false;
+
+                // Apply highlights
+                scenario.highlight.forEach(key => {
+                    const control = controlGroups[key];
+                    if (control) control.classList.add('highlight-control');
+                });
+
+                // Update Mode (and trigger display update)
+                state.mode = scenario.mode;
+                if (scenario.mode === 'VC') {
+                    modeVC.checked = true;
+                    vcSettings.classList.remove('hidden');
+                    pcSettings.classList.add('hidden');
+                    psSettings.classList.add('hidden');
+                } else if (scenario.mode === 'PC') {
+                    modePC.checked = true;
+                    vcSettings.classList.add('hidden');
+                    pcSettings.classList.remove('hidden');
+                    psSettings.classList.add('hidden');
+                } else { // PS
+                    modePS.checked = true;
+                    vcSettings.classList.add('hidden');
+                    pcSettings.classList.add('hidden');
+                    psSettings.classList.remove('hidden');
+                }
+                
+                // Set Trigger Type
+                state.triggerType = scenario.trigger;
+                $(`trigger${scenario.trigger}`).checked = true;
+                
+                // Ensure all slider displays are updated
+                Object.keys(sliders).forEach(key => {
+                    const value = parseFloat(sliders[key].input.value);
+                    if (key === 'pressureSensitivity') {
+                        sliders[key].output.textContent = `-${value.toFixed(1)}`;
+                    } else if (key === 'flowSensitivity') {
+                        sliders[key].output.textContent = value.toFixed(1);
+                    } else if (key === 'ieRatio') {
+                        sliders[key].output.textContent = `1:${value.toFixed(1)}`;
+                    } else if (key === 'flowCycle') {
+                        sliders[key].output.textContent = `${value}%`;
+                    } else {
+                        sliders[key].output.textContent = sliders[key].input.step.includes('0.1') ? value.toFixed(1) : value;
+                    }
+                });
+            }
+
+            // Re-run calculations and update panels
+            updateTimeCalculations();
+            updateInfoPanels();
+            setupCanvases(currentCanvasHeight);
+        }
+        
+        // --- PDF Generation ---
+        function generatePDF() {
+            try {
+                const { jsPDF } = window.jspdf;
+                if (!jsPDF) {
+                    console.error("jsPDF library is not loaded.");
+                    return;
+                }
+                const doc = new jsPDF();
+                let y = 20; // Current Y position
+                const margin = 10;
+                const maxWidth = 190;
+                const lineSpacing = 5;
+                const sectionSpacing = 7; 
+
+                const getLineHeight = () => (doc.internal.getLineHeight() / doc.internal.scaleFactor);
+
+                // Helper to add text and advance 'y'
+                function addText(text, options = {}) {
+                    // Default options
+                    const { 
+                        size = 10, 
+                        style = 'normal', 
+                        x = margin, 
+                        align = 'left', 
+                        mw = maxWidth,
+                        spacing = lineSpacing
+                    } = options;
+                    
+                    doc.setFont('helvetica', style);
+                    doc.setFontSize(size);
+
+                    const lines = doc.splitTextToSize(text, mw);
+                    doc.text(lines, x, y, { align: align });
+                    
+                    y += (lines.length * getLineHeight()) + spacing;
+
+                    // Auto page breaks
+                    if (y > 280) {
+                        doc.addPage();
+                        y = 20;
+                    }
+                }
+
+                // Title
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(18);
+                doc.text("Ventilator Phase Variables Explained", 105, y, { align: 'center' });
+                y += 15;
+
+                // Introduction
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(10);
+                addText("This document summarizes the phase variables of a mechanical breath. These variables define how a ventilator starts, delivers, and ends a breath.", { spacing: sectionSpacing });
+
+                // --- 1. Trigger ---
+                addText("1. Trigger", { size: 14, style: 'bold' });
+                addText("What it is: The variable that starts the inspiratory phase (begins the breath).");
+                addText("What affects it: Trigger Type, Sensitivity settings, and the 'Backup' Respiratory Rate.");
+                
+                addText("Types:", { style: 'bold', x: margin + 5, mw: 170 });
+                addText("Time (Control): The breath is triggered by the ventilator's internal clock. This is set by the Respiratory Rate (e.g., 12 bpm means a breath starts every 5 seconds).", { x: margin + 5, mw: 170 });
+                addText("Pressure: The breath is triggered by patient effort. The ventilator senses a drop in airway pressure (caused by the patient inhaling) that exceeds the set 'Pressure Sensitivity' (e.g., -2 cmH2O).", { x: margin + 5, mw: 170 });
+                addText("Flow: The breath is triggered by patient effort. The ventilator senses a drop in the 'base flow' of gas (caused by the patient inhaling) that exceeds the set 'Flow Sensitivity' (e.g., 2 L/min).", { x: margin + 5, mw: 170, spacing: sectionSpacing });
+
+                // --- 2. Limit ---
+                addText("2. Limit", { size: 14, style: 'bold' });
+                addText("What it is: The maximum value for a variable (pressure or flow) that is *controlled* during the inspiratory phase. This does *not* end the breath.");
+                
+                addText("What affects it: The ventilator mode.", { style: 'bold', x: margin + 5, mw: 170 });
+                addText("In Volume Control (VC): Flow is the limit. The ventilator delivers a constant, set 'Inspiratory Flow' (e.g., 60 L/min). Pressure is allowed to vary based on patient mechanics.", { x: margin + 5, mw: 170 });
+                addText("In Pressure Control (PC): Pressure is the limit. The ventilator delivers a constant, set 'Inspiratory Pressure' (e.g., 20 cmH2O). Flow is allowed to vary (it decelerates).", { x: margin + 5, mw: 170 });
+                addText("In Pressure Support (PS): Pressure is the limit. Similar to PC, but always patient triggered.", { x: margin + 5, mw: 170, spacing: sectionSpacing });
+
+                // --- 3. Cycle ---
+                addText("3. Cycle", { size: 14, style: 'bold' });
+                addText("What it is: The variable that *ends* the inspiratory phase and begins exhalation.");
+
+                addText("What affects it: The ventilator mode.", { style: 'bold', x: margin + 5, mw: 170 });
+                addText("In Volume Control (VC): Volume is the cycle. The breath stops when the set 'Tidal Volume' (e.g., 500 mL) has been delivered. (A 'High Pressure Limit' can also act as a safety cycle, ending the breath early).", { x: margin + 5, mw: 170 });
+                addText("In Pressure Control (PC): Time is the cycle. The breath stops when the set 'Inspiratory Time' (e.g., 1.0 seconds) has elapsed.", { x: margin + 5, mw: 170 });
+                addText("In Pressure Support (PS): Flow is the cycle. The breath stops when the inspiratory flow drops to a set percentage of the peak flow (e.g., 25%).", { x: margin + 5, mw: 170, spacing: sectionSpacing });
+
+                // --- 4. Baseline ---
+                addText("4. Baseline", { size: 14, style: 'bold' });
+                addText("What it is: The pressure that is maintained in the airways during the expiratory phase (between breaths).");
+
+                addText("What affects it: The PEEP (Positive End-Expiratory Pressure) setting.", { style: 'bold', x: margin + 5, mw: 170 });
+                addText("A PEEP of 5 cmH2O means the pressure in the circuit will not fall below 5, helping to keep small airways and alveoli open at the end of exhalation.", { x: margin + 5, mw: 170 });
+
+                // Save the PDF
+                doc.save('ventilator_phase_variables.pdf');
+            } catch (e) {
+                console.error("Error generating PDF:", e);
+                // In a real app, you might show a user-friendly alert
+                // alert("Error: Could not generate PDF.");
+            }
+        }
+        window.generatePDF = generatePDF; // EXPOSE TO GLOBAL SCOPE
+
+        // --- Info Panel & Learning Mode Logic ---
+        function updateInfoPanels() {
+            // 1. Remove all highlights
+            Object.values(controlGroups).forEach(group => {
+                group.classList.remove('highlight-control');
+            });
+            patientTriggerSettings.classList.add('hidden');
+            pressureSensitivityControl.classList.add('hidden');
+            flowSensitivityControl.classList.add('hidden');
+            patientEffortBtn.classList.add('hidden');
+            controlGroups.autoEffort.classList.add('hidden'); // New
+            patientEffortRateControl.classList.add('hidden'); // New
+            rrLabel.textContent = "Respiratory Rate (bpm)";
+            
+            // 2. Check learning mode
+            if (state.learningMode === 'Full') {
+                phaseVarList.classList.remove('hidden');
+                phaseVarDetail.classList.add('hidden');
+                
+                let triggerText = `Time (Set by RR: ${state.rr} bpm)`;
+                if (state.triggerType === 'Pressure') {
+                    triggerText = `Pressure (Sensitivity: -${state.pressureSensitivity} cmH2O)`;
+                } else if (state.triggerType === 'Flow') {
+                    triggerText = `Flow (Sensitivity: ${state.flowSensitivity} L/min)`;
+                }
+                triggerInfo.textContent = triggerText;
+                baselineInfo.textContent = `${state.peep} cmH2O (PEEP)`;
+                
+                if (state.mode === 'VC') {
+                    limitInfo.textContent = `Flow (Constant at ${state.flow} L/min)`;
+                    cycleInfo.textContent = `Volume (at ${state.vt} mL)`;
+                } else if (state.mode === 'PC') {
+                    limitInfo.textContent = `Pressure (at ${state.pip} cmH2O above PEEP)`;
+                    cycleInfo.textContent = `Time (at ${state.ti_pc} s)`;
+                } else { // PS
+                    limitInfo.textContent = `Pressure (at ${state.psLevel} cmH2O above PEEP)`;
+                    cycleInfo.textContent = `Flow (at ${state.flowCycle}% of Peak)`;
+                }
+
+            } else {
+                phaseVarList.classList.add('hidden');
+                phaseVarDetail.classList.remove('hidden');
+                
+                switch (state.learningMode) {
+                    case 'Trigger':
+                        phaseDetailTitle.textContent = 'Focus: Trigger';
+                        patientTriggerSettings.classList.remove('hidden');
+                        controlGroups.triggerType.classList.add('highlight-control');
+                        controlGroups.rr.classList.add('highlight-control');
+
+                        if(state.triggerType === 'Time') {
+                            phaseDetailDescription.textContent = "Trigger is set by TIME. The 'Respiratory Rate' (highlighted) determines when the mandatory breath starts. Try adjusting the RR.";
+                            rrLabel.textContent = "Respiratory Rate (bpm)";
+                            
+                            // Hide all patient-effort controls
+                            controlGroups.autoEffort.classList.add('hidden');
+                            patientEffortRateControl.classList.add('hidden');
+                            patientEffortBtn.classList.add('hidden');
+                            pressureSensitivityControl.classList.add('hidden');
+                            flowSensitivityControl.classList.add('hidden');
+
+                        } else { // Patient Trigger (Pressure or Flow)
+                            rrLabel.textContent = "Backup Rate (bpm)";
+                            
+                            // Show auto-effort toggle
+                            controlGroups.autoEffort.classList.remove('hidden');
+
+                            if (state.autoEffort) {
+                                // Auto-effort is ON
+                                patientEffortBtn.classList.add('hidden');
+                                patientEffortRateControl.classList.remove('hidden');
+                                controlGroups.patientEffortRate.classList.add('highlight-control');
+                                
+                                if (state.triggerType === 'Pressure') {
+                                    phaseDetailDescription.textContent = "Auto-effort ON. Patient will trigger at the 'Patient Effort Rate' (highlighted) if it's faster than the 'Backup Rate'. Sensitivity (highlighted) still applies.";
+                                    pressureSensitivityControl.classList.remove('hidden');
+                                    controlGroups.pressureSensitivity.classList.add('highlight-control');
+                                    flowSensitivityControl.classList.add('hidden');
+                                } else { // Flow
+                                    phaseDetailDescription.textContent = "Auto-effort ON. Patient will trigger at the 'Patient Effort Rate' (highlighted) if it's faster than the 'Backup Rate'. Sensitivity (highlighted) still applies.";
+                                    flowSensitivityControl.classList.remove('hidden');
+                                    controlGroups.flowSensitivity.classList.add('highlight-control');
+                                    pressureSensitivityControl.classList.add('hidden');
+                                }
+                            } else {
+                                // Manual-effort is ON
+                                patientEffortBtn.classList.remove('hidden');
+                                patientEffortRateControl.classList.add('hidden');
+
+                                if (state.triggerType === 'Pressure') {
+                                    phaseDetailDescription.textContent = "Auto-effort OFF. Click 'Simulate Patient Effort' or wait for the 'Backup Rate' (highlighted). Patient effort must overcome 'Pressure Sensitivity' (highlighted).";
+                                    pressureSensitivityControl.classList.remove('hidden');
+                                    controlGroups.pressureSensitivity.classList.add('highlight-control');
+                                    flowSensitivityControl.classList.add('hidden');
+                                } else { // Flow
+                                    phaseDetailDescription.textContent = "Auto-effort OFF. Click 'Simulate Patient Effort' or wait for the 'Backup Rate' (highlighted). Patient effort must overcome 'Flow Sensitivity' (highlighted).";
+                                    flowSensitivityControl.classList.remove('hidden');
+                                    controlGroups.flowSensitivity.classList.add('highlight-control');
+                                    pressureSensitivityControl.classList.add('hidden');
+                                }
+                            }
+                        }
+                        break;
+                    case 'Limit':
+                        phaseDetailTitle.textContent = 'Focus: Limit';
+                        controlGroups.mode.classList.add('highlight-control');
+                        if (state.mode === 'VC') {
+                            phaseDetailDescription.textContent = "In VC, 'Flow' (highlighted) is the primary limit. A 'High Pressure Limit' (highlighted) acts as a safety, cycling the breath if pressure gets too high. Try lowering it below the peak pressure.";
+                            controlGroups.flow.classList.add('highlight-control');
+                            controlGroups.highPressureLimit.classList.add('highlight-control');
+                        } else if (state.mode === 'PC') { // PC
+                             phaseDetailDescription.textContent = "In PC, 'Inspiratory Pressure' (highlighted) *is* the limit. The pressure rises and is held at this level. Adjust it and watch the plateau change.";
+                            controlGroups.pip.classList.add('highlight-control');
+                        } else { // PS
+                            phaseDetailDescription.textContent = "In PS, 'Pressure Support' (highlighted) is the limit. It functions exactly like PC, but is purely patient triggered.";
+                            controlGroups.psLevel.classList.add('highlight-control');
+                        }
+                        break;
+                    case 'Cycle':
+                        phaseDetailTitle.textContent = 'Focus: Cycle';
+                        phaseDetailDescription.textContent = "The CYCLE variable (ends inspiration) depends on Mode. VC=Volume, PC=Time, PS=Flow. Change the mode to see the difference.";
+                        controlGroups.mode.classList.add('highlight-control');
+                        if (state.mode === 'VC') {
+                            controlGroups.vt.classList.add('highlight-control');
+                        } else if (state.mode === 'PC') { 
+                            controlGroups.ti.classList.add('highlight-control');
+                        } else { // PS
+                            phaseDetailDescription.textContent = "In PS, the cycle is FLOW. The breath ends when the flow drops to the set percentage of the peak flow. Try adjusting 'Flow Cycle %' and watch the Te change.";
+                            controlGroups.flowCycle.classList.add('highlight-control');
+                        }
+                        break;
+                    case 'Baseline':
+                        phaseDetailTitle.textContent = 'Focus: Baseline';
+                        phaseDetailDescription.textContent = "The baseline variable is the pressure maintained in the airways during the expiratory phase (between breaths). This is set by 'PEEP' (Positive End-Expiratory Pressure).";
+                        controlGroups.peep.classList.add('highlight-control');
+                        break;
+                }
+            }
+        }
+        
+        // --- Main Simulation Loop ---
+        function simulationLoop() {
+            const now = performance.now();
+            const deltaTime = (now - state.lastTime) / 1000; // seconds
+            state.lastTime = now;
+            
+            // Cap deltaTime to prevent huge jumps
+            const dt = Math.min(deltaTime, 0.1);
+            state.timeInCycle += dt;
+            state.timeInPhase += dt;
+            if (state.autoEffort) { // New
+                state.timeInPatientCycle += dt;
+            }
+
+            const { mode, compliance, resistance, vt, flow, pip, ti_pc, psLevel, flowCycle, rr, peep, highPressureLimit, pressureSensitivity, flowSensitivity, patientEffortRate } = state;
+            const resistance_L = resistance;
+            const flow_L_s = flow / 60;
+            const RC = (resistance_L * compliance / 1000); // Time constant in seconds
+            
+            let ti_calc = 0;
+            let pResistive, pElastic;
+            
+            // --- State Machine ---
+            
+            if (state.phase === 'Exhalation') {
+                const breathTime = 60 / rr;
+                const timeTriggerMet = (state.timeInCycle >= breathTime);
+
+                // NEW: Check for auto-effort trigger
+                if (state.autoEffort && state.triggerType !== 'Time') {
+                    const patientBreathTime = 60 / patientEffortRate;
+                    if (state.timeInPatientCycle >= patientBreathTime) {
+                        state.patientEffortPending = true;
+                        state.timeInPatientCycle = 0; // Reset patient cycle
+                    }
+                }
+                
+                // PS Mode Logic: If mode is PS, we generally don't "machine trigger" unless backup.
+                // For simulation simplicity:
+                // If Trigger=Time in PS, treat timeTriggerMet as a valid trigger (Machine backup).
+                // If Trigger!=Time in PS, strictly wait for patient trigger.
+                
+                let effectiveTrigger = false;
+                const patientTriggerMet = (state.triggerType !== 'Time' && state.patientEffortPending);
+                
+                if (patientTriggerMet) {
+                    effectiveTrigger = true;
+                    // Show visual indicator for patient trigger
+                    triggerIndicatorText.textContent = `${state.triggerType} Trigger`;
+                    triggerIndicator.classList.add('show');
+                    if (triggerTimeout) clearTimeout(triggerTimeout);
+                    triggerTimeout = setTimeout(() => {
+                        triggerIndicator.classList.remove('show');
+                    }, 1500);
+                } else if (timeTriggerMet) {
+                    effectiveTrigger = true;
+                }
+
+                if (effectiveTrigger) {
+                    // Start Inspiration or Triggering
+                    if (patientTriggerMet) {
+                         state.phase = 'Triggering';
+                         state.patientEffortPending = false; // Consume the trigger
+                    } else {
+                         state.phase = 'Inhalation';
+                         state.patientEffortPending = false; // Ensure cleared
+                    }
+                    
+                    // Reset breath counters
+                    state.lastTe = state.timeInCycle; // Store last Te
+                    state.timeInCycle = 0;
+                    state.timeInPhase = 0;
+                    state.lastPip = peep; // Reset for new peak calculation
+                    state.timeInPatientCycle = 0; // Reset patient cycle
+                    state.peakInspiratoryFlow = 0; // Reset peak flow for PS cycling
+                } else {
+                    // Continue Exhalation
+                    const lastVt_L = state.lastVt / 1000; // Convert last Vt from mL to L
+                    const currentFlow_L_s = -(lastVt_L / RC) * Math.exp(-state.timeInPhase / RC);
+                    
+                    state.currentFlow = currentFlow_L_s * 60; // L/min
+                    state.currentVolume = state.lastVt * Math.exp(-state.timeInPhase / RC); // mL
+                    state.currentPressure = (state.currentVolume / compliance) + peep; // P_elastic + PEEP
+                }
+            }
+
+            if (state.phase === 'Triggering') {
+                const triggerDuration = 0.15; // 150ms
+                const progress = state.timeInPhase / triggerDuration;
+                const dip = Math.sin(progress * Math.PI); // Smooth curve 0 -> 1 -> 0
+
+                if (state.timeInPhase >= triggerDuration) {
+                    // End triggering, start inspiration
+                    state.phase = 'Inhalation';
+                    state.timeInCycle = 0; // Reset cycle time essentially to 0 relative to breath start
+                    state.timeInPhase = 0;
+                    state.lastPip = peep;
+                    state.peakInspiratoryFlow = 0;
+                } else {
+                    // Draw the trigger artifact
+                    if (state.triggerType === 'Pressure') {
+                        state.currentPressure = peep - (dip * pressureSensitivity);
+                        state.currentFlow = -dip * 10; // Small negative flow
+                    } else { // Flow Trigger
+                        state.currentFlow = dip * (flowSensitivity + 2); // Show a flow blip
+                        state.currentPressure = peep - (dip * 0.5); // Small associated pressure dip
+                    }
+                }
+            }
+            
+            if (state.phase === 'Inhalation') {
+                let cycleMet = false;
+                
+                if (mode === 'VC') {
+                    ti_calc = (vt / 1000) / flow_L_s;
+                    state.lastTi = ti_calc;
+                    
+                    // Calculate values for VC
+                    pResistive = flow_L_s * resistance_L;
+                    state.currentVolume = flow_L_s * state.timeInPhase * 1000; // mL
+                    if (state.currentVolume > vt) state.currentVolume = vt;
+                    pElastic = state.currentVolume / compliance;
+                    
+                    state.currentFlow = flow * 1; // L/min
+                    state.currentPressure = pResistive + pElastic + peep;
+                    
+                    // Check cycle
+                    if (state.timeInPhase >= ti_calc) { // Volume cycled
+                        cycleMet = true;
+                        state.currentVolume = vt; // Ensure exact VT
+                        state.currentFlow = 0; // End of insp
+                    }
+                    if (state.currentPressure >= highPressureLimit) { // Pressure limited
+                        cycleMet = true;
+                        state.currentFlow = 0; // End of insp
+                    }
+                    
+                } else if (mode === 'PC') { // PC
+                    ti_calc = ti_pc * 1;
+                    state.lastTi = ti_calc;
+                    
+                    // Calculate values for PC
+                    state.currentPressure = pip + peep;
+                    state.currentVolume = compliance * pip * (1 - Math.exp(-state.timeInPhase / RC)); // mL
+                    state.currentFlow = (pip / resistance_L) * Math.exp(-state.timeInPhase / RC); // L/s
+                    state.currentFlow *= 60; // L/min
+                    
+                    // Check cycle
+                    if (state.timeInPhase >= ti_calc) { // Time cycled
+                        cycleMet = true;
+                        state.currentFlow = 0; // End of insp
+                    }
+                } else { // PS
+                     // Pressure Support Logic
+                     const targetPressure = psLevel + peep;
+                     state.currentPressure = targetPressure;
+                     
+                     // Calculate Flow (Decelerating)
+                     // Flow = (DrivingP / R) * e^(-t/RC)
+                     const drivingP = psLevel;
+                     state.currentFlow = (drivingP / resistance_L) * Math.exp(-state.timeInPhase / RC); // L/s
+                     state.currentFlow *= 60; // L/min
+                     
+                     // Calculate Volume
+                     state.currentVolume = compliance * drivingP * (1 - Math.exp(-state.timeInPhase / RC)); // mL
+                     
+                     // Track Peak Flow for Cycling
+                     if (state.currentFlow > state.peakInspiratoryFlow) {
+                         state.peakInspiratoryFlow = state.currentFlow;
+                     }
+                     
+                     // Check Flow Cycle
+                     // Ensure we don't cycle immediately at start (buffer of 0.1s)
+                     const flowThreshold = state.peakInspiratoryFlow * (flowCycle / 100);
+                     
+                     if (state.timeInPhase > 0.1 && state.currentFlow <= flowThreshold) {
+                         cycleMet = true;
+                         state.lastTi = state.timeInPhase; // Record actual Ti
+                         state.currentFlow = 0;
+                     }
+                     
+                     // Safety Time Cycle (e.g., 3 seconds max)
+                     if (state.timeInPhase > 3.0) {
+                         cycleMet = true;
+                         state.lastTi = state.timeInPhase;
+                         state.currentFlow = 0;
+                     }
+                }
+                
+                if (cycleMet) {
+                    // Start Exhalation
+                    state.phase = 'Exhalation';
+                    state.lastVt = state.currentVolume; // Store last Vt (in mL)
+                    state.timeInPhase = 0; // Reset for exhalation phase
+                }
+                
+                // Track peak pressure
+                if (state.currentPressure > state.lastPip) {
+                    state.lastPip = state.currentPressure;
+                }
+            }
+
+            // --- Update Waveform Data Arrays ---
+            // We now store a normalized value (0 to 1) for easier drawing
+            const p_norm = (state.currentPressure - scales.pressure.min) / (scales.pressure.max - scales.pressure.min);
+            const f_norm = (state.currentFlow - scales.flow.min) / (scales.flow.max - scales.flow.min);
+            const v_norm = (state.currentVolume - scales.volume.min) / (scales.volume.max - scales.volume.min);
+
+            state.pressureData.push(p_norm);
+            state.flowData.push(f_norm);
+            state.volumeData.push(v_norm);
+            
+            if (state.pressureData.length > state.canvasWidth) {
+                state.pressureData.shift();
+                state.flowData.shift();
+                state.volumeData.shift();
+            }
+
+            // --- Draw Waveforms ---
+            drawWaveforms();
+            
+            // --- Update Calculated Parameters Display (These are now mostly handled by updateTimeCalculations) ---
+            pipDisplay.textContent = `${state.lastPip.toFixed(1)} cmH2O`;
+            vtDisplay.textContent = `${state.lastVt.toFixed(0)} mL`;
+            if (state.lastTi > 0) tiDisplay.textContent = `${state.lastTi.toFixed(2)} s`;
+            if (state.lastTe > 0 && state.lastTi > 0) {
+                teDisplay.textContent = `${state.lastTe.toFixed(2)} s`;
+            }
+
+            requestAnimationFrame(simulationLoop);
+        }
+
+        function drawGridlines(ctx, w, h, scale) {
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([2, 4]);
+
+            // Draw horizontal grid lines (e.g., at 0, 25, 50, 75, 100%)
+            for (let i = 0; i <= 4; i++) {
+                const y = h * (i / 4);
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(w, y);
+                ctx.stroke();
+            }
+            
+            // Draw baseline (PEEP or 0)
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            
+            let baseline_y = 0.5; // Default for flow
+            if (scale.min === 0) { // Volume
+                baseline_y = 1; // Bottom
+            } else if (scale.min < 0 && scale.max > 0) { // Pressure
+                const peep_norm = (state.peep - scale.min) / (scales.pressure.max - scales.pressure.min);
+                baseline_y = 1 - peep_norm;
+            } else if (scale.min < 0 && scale.max > 0) { // Flow
+                const zero_norm = (0 - scale.min) / (scale.max - scale.min);
+                baseline_y = 1 - zero_norm;
+            }
+            baseline_y = baseline_y * h;
+
+            ctx.moveTo(0, baseline_y);
+            ctx.lineTo(w, baseline_y);
+            ctx.stroke();
+            
+            ctx.setLineDash([]);
+        }
+
+        function drawWaveforms() {
+            const w = state.canvasWidth;
+            const h = pressureCanvas.clientHeight; // All are same height
+            
+            const datas = [state.pressureData, state.flowData, state.volumeData];
+            const scales_arr = [scales.pressure, scales.flow, scales.volume];
+
+            contexts.forEach((ctx, i) => {
+                // Clear canvas
+                ctx.fillStyle = '#0f172a'; // bg-slate-900
+                ctx.fillRect(0, 0, w, h);
+
+                // Draw gridlines
+                drawGridlines(ctx, w, h, scales_arr[i]);
+                
+                // Draw waveform
+                ctx.strokeStyle = scales_arr[i].color;
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                
+                const data = datas[i];
+                
+                for (let x = 0; x < data.length; x++) {
+                    const y = (1 - data[x]) * h; // Invert Y-axis
+                    if (x === 0) {
+                        ctx.moveTo(x, y);
+                    } else {
+                        ctx.lineTo(x, y);
+                    }
+                }
+                ctx.stroke();
+            });
+        }
+
+        // --- Event Listeners ---
+        
+        // Scenario Selection Change (New)
+        scenarioSelect.addEventListener('change', (e) => {
+            loadScenario(e.target.value);
+        });
+
+        // Learning mode change
+        learningRadios.forEach(radio => {
+            radio.addEventListener('change', () => {
+                if (radio.checked) {
+                    // --- RESET LOGIC ---
+                    state.triggerType = 'Time';
+                    state.autoEffort = false;
+                    state.patientEffortPending = false;
+                    if(triggerTimeout) clearTimeout(triggerTimeout);
+                    triggerIndicator.classList.remove('show');
+                    $('triggerTime').checked = true;
+                    $('autoEffortToggle').checked = false;
+                    // --- END RESET LOGIC ---
+
+                    state.learningMode = radio.value;
+                    updateInfoPanels();
+                }
+            });
+        });
+        
+        // Patient Trigger Type change
+        triggerRadios.forEach(radio => {
+            radio.addEventListener('change', () => {
+                if(radio.checked) {
+                    state.triggerType = radio.value;
+                    updateInfoPanels();
+                }
+            });
+        });
+        
+        // Auto Effort Toggle
+        autoEffortToggle.addEventListener('change', () => {
+            state.autoEffort = autoEffortToggle.checked;
+            if (state.autoEffort) {
+                state.timeInPatientCycle = 0; // Reset patient cycle timer when turning on
+            }
+            updateInfoPanels();
+        });
+        
+        // Patient Effort Button
+        patientEffortBtn.addEventListener('click', () => {
+            if (state.phase === 'Exhalation') {
+                state.patientEffortPending = true;
+                // Add button active state
+                patientEffortBtn.classList.add('bg-blue-700', 'scale-95');
+                setTimeout(() => {
+                    patientEffortBtn.classList.remove('bg-blue-700', 'scale-95');
+                }, 150);
+            }
+        });
+
+        // Mode change
+        modeVC.addEventListener('change', () => {
+            if (modeVC.checked) {
+                state.mode = 'VC';
+                vcSettings.classList.remove('hidden');
+                pcSettings.classList.add('hidden');
+                psSettings.classList.add('hidden'); // Hide PS
+                updateInfoPanels();
+                updateTimeCalculations(); 
+            }
+        });
+        modePC.addEventListener('change', () => {
+            if (modePC.checked) {
+                state.mode = 'PC';
+                vcSettings.classList.add('hidden');
+                pcSettings.classList.remove('hidden');
+                psSettings.classList.add('hidden'); // Hide PS
+                updateInfoPanels();
+                updateTimeCalculations(); 
+            }
+        });
+        modePS.addEventListener('change', () => {
+            if (modePS.checked) {
+                state.mode = 'PS';
+                vcSettings.classList.add('hidden');
+                pcSettings.classList.add('hidden');
+                psSettings.classList.remove('hidden'); // Show PS
+                updateInfoPanels();
+                updateTimeCalculations(); 
+            }
+        });
+
+        // PDF Download Button
+        downloadPdfBtn.addEventListener('click', generatePDF);
+
+        // Slider inputs
+        Object.keys(sliders).forEach(key => {
+            const { input, output } = sliders[key];
+            input.addEventListener('input', () => {
+                const value = parseFloat(input.value);
+                // Handle sensitivity display
+                if (key === 'pressureSensitivity') {
+                    output.textContent = `-${value.toFixed(1)}`;
+                } else if (key === 'flowCycle') {
+                    output.textContent = `${value}%`;
+                } else {
+                    output.textContent = input.step.includes('0.1') ? value.toFixed(1) : value;
+                }
+                
+                let stateKey = (key === 'ti_pc') ? 'ti_pc' : key;
+                if (key === 'patientEffortRate') stateKey = 'patientEffortRate';
+                if (key === 'ieRatio') stateKey = 'ieRatio';
+                if (key === 'psLevel') stateKey = 'psLevel';
+                if (key === 'flowCycle') stateKey = 'flowCycle';
+                
+                state[stateKey] = value;
+
+                // --- New Time Calculation Logic ---
+                if (['flow', 'ti_pc', 'rr', 'vt'].includes(key)) {
+                    state.controlPriority = 'Flow_Ti';
+                    updateTimeCalculations();
+                } else if (key === 'ieRatio') {
+                    state.controlPriority = 'IE';
+                    updateTimeCalculations();
+                }
+                // --- End New Logic ---
+
+                
+                if (state.learningMode !== 'Full') {
+                    updateInfoPanels();
+                }
+            });
+            // Initial state display handled in loadScenario or initialize
+        });
+
+        // --- Resize Handlers (Desktop & Touch) ---
+        let isResizing = false;
+        let initialMouseY = 0;
+        let initialCanvasHeight = currentCanvasHeight;
+
+        const startResize = (clientY) => {
+            isResizing = true;
+            initialMouseY = clientY;
+            initialCanvasHeight = currentCanvasHeight;
+            document.body.style.userSelect = 'none'; // Prevent selection while dragging
+            document.body.style.cursor = 'ns-resize';
+        };
+
+        const resize = (clientY) => {
+            if (!isResizing) return;
+
+            const deltaY = clientY - initialMouseY;
+            let newHeight = initialCanvasHeight + deltaY;
+
+            // Apply height constraints
+            newHeight = Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, newHeight));
+            
+            // Check if height has actually changed
+            if (newHeight !== currentCanvasHeight) {
+                 setupCanvases(newHeight);
+            }
+        };
+
+        const stopResize = () => {
+            isResizing = false;
+            document.body.style.userSelect = '';
+            document.body.style.cursor = '';
+        };
+
+        // Desktop Events
+        resizeHandle.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            startResize(e.clientY);
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            resize(e.clientY);
+        });
+
+        document.addEventListener('mouseup', stopResize);
+
+        // Touch Events
+        resizeHandle.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            startResize(e.touches[0].clientY);
+        });
+
+        document.addEventListener('touchmove', (e) => {
+            if (e.touches.length > 0) {
+                resize(e.touches[0].clientY);
+            }
+        });
+
+        document.addEventListener('touchend', stopResize);
+
+        // Resize handler for window changes (maintaining aspect ratio on window resize)
+        let windowResizeTimeout;
+        window.addEventListener('resize', () => {
+            clearTimeout(windowResizeTimeout);
+            windowResizeTimeout = setTimeout(() => {
+                setupCanvases(currentCanvasHeight); 
+            }, 100);
+        });
+
+        // --- New Function to manage time/flow/IE relationships ---
+        function updateTimeCalculations() {
+            const TCT = 60 / state.rr;
+            let ti, te, e_part, flow_l_s, flow;
+
+            const { vt, flow: stateFlow, ti_pc: stateTi, ieRatio: stateIE } = state;
+            const { flow: flowSlider, ti_pc: tiSlider, ieRatio: ieSlider } = sliders;
+
+            if (state.controlPriority === 'IE') {
+                // I:E slider is master. Calculate Ti.
+                e_part = stateIE;
+                ti = TCT / (1 + e_part);
+
+                // Now, apply constraints and update other sliders
+                if (state.mode === 'PC') {
+                    // Constrain Ti by its slider
+                    if (ti < 0.5) ti = 0.5;
+                    if (ti > 2.0) ti = 2.0;
+                    state.ti_pc = ti;
+                    tiSlider.input.value = ti;
+                    tiSlider.output.textContent = ti.toFixed(1);
+                } else if (state.mode === 'VC') { // VC
+                    // Calculate flow based on Ti
+                    if (ti === 0) ti = 0.01; // Avoid divide by zero
+                    flow_l_s = (vt / 1000) / ti;
+                    flow = flow_l_s * 60;
+                    
+                    // Constrain Flow by its slider
+                    if (flow < 30) flow = 30;
+                    if (flow > 100) flow = 100;
+                    state.flow = flow;
+                    flowSlider.input.value = flow;
+                    flowSlider.output.textContent = flow.toFixed(0);
+                    
+                    // Recalculate Ti based on constrained flow
+                    ti = (vt / 1000) / (state.flow / 60);
+                }
+                // Note: I:E settings don't strictly apply to PS mode cycle, but we calculate the *resultant* I:E below.
+                
+                // Now, based on the *constrained* Ti, recalculate and *display* the *actual* I:E ratio
+                te = TCT - ti;
+                if (te > 0 && ti > 0) {
+                    e_part = te / ti;
+                    // Don't update state.ieRatio (it's the master), just the display if it was constrained
+                    ieSlider.input.value = e_part;
+                    ieSlider.output.textContent = '1:' + e_part.toFixed(1);
+                    if (state.ieRatio.toFixed(1) !== e_part.toFixed(1)) {
+                         // Feedback: if the ratio was constrained, tint the display
+                        ieSlider.output.classList.add('text-yellow-600');
+                    } else {
+                        ieSlider.output.classList.remove('text-yellow-600');
+                    }
+                } else {
+                    ieSlider.output.textContent = '1:--';
+                }
+
+            } else {
+                // Flow/Ti sliders are master. Calculate I:E.
+                if (state.mode === 'VC') {
+                    ti = (vt / 1000) / (stateFlow / 60);
+                } else if (state.mode === 'PC') { // PC
+                    ti = stateTi;
+                } else {
+                    // PS mode Ti is variable, will be set by cycle logic in the loop. 
+                    // Use last measured Ti for display calculations.
+                    ti = state.lastTi;
+                }
+
+                te = TCT - ti;
+                if (te > 0 && ti > 0) {
+                    e_part = te / ti;
+                    state.ieRatio = e_part; // Update state
+                    ieSlider.input.value = e_part.toFixed(1);
+                    ieSlider.output.textContent = '1:' + e_part.toFixed(1);
+                    ieSlider.output.classList.remove('text-yellow-600');
+                } else {
+                    ieSlider.output.textContent = '1:--';
+                }
+            }
+
+            // Update calculated parameters display
+            // Note: For PS, we rely on measured values from the loop, but update static calculation displays here
+            if (state.mode !== 'PS') {
+                if (ti > 0) tiDisplay.textContent = `${ti.toFixed(2)} s`;
+                if (te > 0) teDisplay.textContent = `${te.toFixed(2)} s`;
+                if (te > 0 && ti > 0) {
+                    ieRatio.textContent = `1:${(te/ti).toFixed(1)}`;
+                } else {
+                    ieRatio.textContent = '1:--';
+                }
+            }
+            // For PS, the loop updates these based on actuals
+
+            // Update info panel regardless
+            if (state.learningMode === 'Full') {
+                updateInfoPanels();
+            }
+        }
+        
+        // Initial setup and draw logic wrapped to ensure DOM is ready
+        function initialize() {
+            // Apply initial state to sliders (redundant if using loadScenario, but safe for manual mode)
+            Object.keys(sliders).forEach(key => {
+                const { input } = sliders[key];
+                const value = parseFloat(input.value);
+                let stateKey = (key === 'ti_pc') ? 'ti_pc' : key;
+                if (key === 'patientEffortRate') stateKey = 'patientEffortRate';
+                if (key === 'ieRatio') stateKey = 'ieRatio';
+                if (key === 'psLevel') stateKey = 'psLevel';
+                if (key === 'flowCycle') stateKey = 'flowCycle';
+                state[stateKey] = value;
+            });
+            
+            // Load default "None" scenario to initialize everything correctly
+            loadScenario('None'); 
+            
+            // Initialize drawing and loop (should run AFTER layout stabilizes)
+            setupCanvases(200); 
+            updateTimeCalculations(); 
+            updateInfoPanels();
+            simulationLoop(); 
+        }
+        
+        // Use window.onload to ensure the elements are measured correctly before setup
+        window.onload = initialize;
+
+    </script>
+</body>
+</html>
